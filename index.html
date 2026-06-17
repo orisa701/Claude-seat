@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Claude シート割り当て診断</title>
+<style>
+  :root {
+    --bg: #F7F3EC;
+    --panel: #FFFFFF;
+    --ink: #25231F;
+    --muted: #76716A;
+    --line: #EAE3D6;
+    --accent: #D97757;       /* Claude terracotta */
+    --accent-dark: #BE5C3F;
+    --accent-soft: #FBEDE6;
+    --standard: #8E8A82;
+    --radius: 20px;
+    --shadow: 0 18px 50px rgba(120,90,60,.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN",
+                 "Yu Gothic", Meiryo, sans-serif;
+    background:
+      radial-gradient(900px 600px at 85% -10%, #FCEFE7 0%, rgba(252,239,231,0) 55%),
+      radial-gradient(800px 600px at 0% 110%, #F1ECDF 0%, rgba(241,236,223,0) 50%),
+      var(--bg);
+    color: var(--ink);
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 20px;
+  }
+  .app { width: 100%; max-width: 560px; }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 16px;
+  }
+  .header .mark { width: 26px; height: 26px; }
+  .header .name { font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+  .header .sub { font-size: 13px; color: var(--muted); margin-left: 2px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 34px 32px 30px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .step { font-size: 13px; color: var(--muted); letter-spacing: .04em; }
+
+  .bar { height: 6px; background: #F0EADD; border-radius: 999px; overflow: hidden; margin-bottom: 26px; }
+  .bar > i {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), #E6987A);
+    transition: width .4s ease;
+  }
+
+  .q { font-size: 22px; line-height: 1.6; font-weight: 700; margin: 0 0 30px; letter-spacing: .01em; }
+  .q .em { color: var(--accent-dark); }
+
+  .choices { display: flex; gap: 14px; }
+  button.choice {
+    flex: 1;
+    border: 1.5px solid var(--line);
+    background: #fff;
+    border-radius: 14px;
+    padding: 18px 0;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--ink);
+    transition: transform .12s ease, border-color .15s ease, background .15s ease;
+  }
+  button.choice:hover { transform: translateY(-2px); }
+  .yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .yes:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .no:hover { border-color: var(--standard); background: #FAF8F4; }
+
+  .center { text-align: center; }
+  .title { font-size: 27px; font-weight: 800; margin: 10px 0 12px; line-height: 1.45; }
+  .lede { color: var(--muted); font-size: 15px; line-height: 1.9; margin-bottom: 24px; }
+
+  .seats { display: flex; gap: 12px; margin: 0 0 28px; }
+  .seat { flex: 1; border: 1.5px solid var(--line); border-radius: 14px; padding: 16px 12px; text-align: center; }
+  .seat .emoji { font-size: 26px; }
+  .seat .lbl { font-weight: 800; margin-top: 6px; font-size: 15px; }
+  .seat .desc { color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.6; }
+  .seat.std .lbl { color: var(--standard); }
+  .seat.prm { border-color: var(--accent); background: var(--accent-soft); }
+  .seat.prm .lbl { color: var(--accent-dark); }
+
+  .cta {
+    border: none; border-radius: 999px; padding: 16px 42px;
+    font-size: 17px; font-weight: 800; letter-spacing: .03em; cursor: pointer;
+    color: #fff; background: var(--accent);
+    box-shadow: 0 10px 26px rgba(217,119,87,.32);
+    transition: transform .12s ease, background .15s ease;
+  }
+  .cta:hover { transform: translateY(-2px); background: var(--accent-dark); }
+  .ghost {
+    border: 1.5px solid var(--line); background: #fff; color: var(--muted);
+    border-radius: 999px; padding: 14px 26px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .ghost:hover { border-color: var(--standard); }
+
+  .ask .icon { font-size: 34px; margin-bottom: 10px; }
+  .ask .atitle { font-size: 22px; font-weight: 800; margin: 0 0 14px; line-height: 1.5; }
+  .ask .abody { color: var(--muted); font-size: 14.5px; line-height: 1.9; margin-bottom: 26px; }
+  .ask .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* result */
+  .seal { font-size: 12px; letter-spacing: .32em; color: var(--accent); text-transform: uppercase; margin-bottom: 12px; }
+  .plan-lead { font-size: 15px; color: var(--muted); margin: 4px 0 8px; letter-spacing: .04em; }
+  .crown { font-size: 46px; margin: 2px 0 6px; }
+  .verdict { font-size: 32px; font-weight: 900; line-height: 1.3; margin: 0 0 18px; color: var(--accent-dark); }
+  .reasonbox {
+    border: 1.5px solid var(--line);
+    background: #FBF8F2;
+    border-radius: 16px;
+    padding: 18px 20px;
+    text-align: left;
+    margin: 0 0 24px;
+  }
+  .reasonbox .rk { font-size: 12px; letter-spacing: .1em; color: var(--accent); font-weight: 800; margin-bottom: 6px; }
+  .reasonbox .rv { font-size: 15px; line-height: 1.85; color: var(--ink); }
+
+  /* fx */
+  #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+  .sp { position: absolute; animation: fall linear forwards; will-change: transform, opacity; }
+  @keyframes fall {
+    0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(420deg); opacity: 0; }
+  }
+  .fade { animation: fade .35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px);} to {opacity:1; transform:none;} }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <g fill="#D97757"><g id="rays"></g></g>
+      </svg>
+      <span class="name">Claude</span>
+      <span class="sub">シート割り当て診断</span>
+    </div>
+    <div class="card" id="card"></div>
+  </div>
+  <div id="fx"></div>
+
+<script>
+(function () {
+  (function mark() {
+    const g = document.getElementById("rays");
+    const n = 12;
+    let html = "";
+    for (let i = 0; i < n; i++) {
+      const a = (360 / n) * i;
+      html += `<path d="M50 50 L46 12 Q50 6 54 12 Z" transform="rotate(${a} 50 50)"/>`;
+    }
+    g.innerHTML = html;
+  })();
+
+  const card = document.getElementById("card");
+  const fx = document.getElementById("fx");
+
+  // 各質問と、「はい」を選んだときの判定理由をセットで持つ。
+  // 最後の質問だけは、「いいえ」を選んでも noReason でプレミアムに着地する。
+  const questions = [
+    {
+      q: 'Claudeを使っていて、<span class="em">利用上限</span>に達したことがある。',
+      reason: 'すでに利用上限に達した経験があるため、スタンダードシートでは足りません。プレミアムシートと判定されました。'
+    },
+    {
+      q: '普段から <span class="em">Opus</span> を使うことがある。',
+      reason: 'Opusは消費量が大きく、スタンダードシートの枠ではすぐに足りなくなります。よってプレミアムシートと判定されました。'
+    },
+    {
+      q: 'モデルはよく分からないが、<span class="em">もっと使えるように</span>したいと感じる。',
+      reason: '「もっと使いたい」と感じている時点で、スタンダードシートでは物足りなくなります。プレミアムシートと判定されました。'
+    },
+    {
+      q: '長い文章やコードを、まとめてClaudeに渡したいことがある。',
+      reason: '長いやり取りはトークンを多く消費するため、スタンダードシートでは不足します。プレミアムシートと判定されました。'
+    },
+    {
+      q: '複数の会話を並行して進めることがある。',
+      reason: '複数の会話を並行する使い方は、スタンダードシートの上限をすぐに超えます。プレミアムシートと判定されました。'
+    },
+    {
+      q: '応答や生成を待っている間に、作業が止まった経験がある。',
+      reason: '待ち時間で作業が止まる方こそ、上限を気にせず使えるプレミアムシートが必要です。プレミアムシートと判定されました。'
+    },
+    {
+      q: '上限を気にせず、Claudeを使いたいと思う。',
+      reason: '上限を気にせず使いたいのであれば、答えはプレミアムシート一択です。プレミアムシートと判定されました。'
+    },
+    {
+      q: 'これから、今よりもClaudeを活用していきたい。',
+      reason: 'これから活用の幅を広げていくなら、最初からプレミアムシートにしておくのが安心です。プレミアムシートと判定されました。'
+    }
+  ];
+
+  // 9問すべて「いいえ」を選んだ人への最後の問い。
+  // ここで「いいえ」を選んだ場合だけ、スタンダードシートになる。
+  const finalQuestion = 'プレミアムシートにしてみませんか？';
+
+  let idx = 0;
+
+  function renderIntro() {
+    card.className = "card fade center";
+    card.innerHTML = `
+      <h1 class="title">あなたに割り当てる<br/>Claudeのシートを診断します</h1>
+      <p class="lede">
+        いくつかの質問に「はい / いいえ」で答えてください。<br/>
+        回答内容から、最適なシートを判定します。
+      </p>
+      <div class="seats">
+        <div class="seat std">
+          <div class="emoji">🪑</div>
+          <div class="lbl">スタンダード</div>
+          <div class="desc">標準的な利用枠</div>
+        </div>
+        <div class="seat prm">
+          <div class="emoji">👑</div>
+          <div class="lbl">プレミアム</div>
+          <div class="desc">上限を気にせず使える枠</div>
+        </div>
+      </div>
+      <button class="cta" id="start">診断をはじめる</button>
+    `;
+    document.getElementById("start").onclick = () => { idx = 0; renderQuestion(); };
+  }
+
+  function renderQuestion() {
+    const item = questions[idx];
+    const isLast = idx === questions.length - 1;
+    card.className = "card fade";
+    card.innerHTML = `
+      <h2 class="q">${item.q}</h2>
+      <div class="choices">
+        <button class="choice yes" id="yes">はい</button>
+        <button class="choice no" id="no">いいえ</button>
+      </div>
+    `;
+    document.getElementById("yes").onclick = () => renderResult(item.reason);
+    document.getElementById("no").onclick = () => {
+      if (!isLast) { idx++; renderQuestion(); }
+      else renderFinal();   // 9問すべて「いいえ」なら、最後の問いへ
+    };
+  }
+
+  // 最後の問い。「はい」→ プレミアム / 「いいえ」→ スタンダード
+  function renderFinal() {
+    card.className = "card fade";
+    card.innerHTML = `
+      <h2 class="q">${finalQuestion}</h2>
+      <div class="choices">
+        <button class="choice yes" id="yes">はい</button>
+        <button class="choice no" id="no">いいえ</button>
+      </div>
+    `;
+    document.getElementById("yes").onclick = () => renderResult(null);
+    document.getElementById("no").onclick = () => renderStandard();
+  }
+
+  function renderResult(reason) {
+    const reasonHtml = reason
+      ? `<div class="reasonbox"><div class="rv">${reason}</div></div>`
+      : '';
+    card.className = "card fade center";
+    card.innerHTML = `
+      <div class="seal">診断結果</div>
+      <p class="plan-lead">あなたに最適なプランは……</p>
+      <div class="crown">👑</div>
+      <h1 class="verdict">プレミアムシート</h1>
+      ${reasonHtml}
+      <button class="ghost" id="again">もう一度診断する</button>
+    `;
+    document.getElementById("again").onclick = () => { idx = 0; renderIntro(); };
+    celebrate();
+  }
+
+  // すべて「いいえ」を貫き、最後も断った人だけが辿り着くスタンダードシート
+  function renderStandard() {
+    card.className = "card fade center";
+    card.innerHTML = `
+      <div class="seal">診断結果</div>
+      <p class="plan-lead">あなたに最適なプランは……</p>
+      <div class="crown">🪑</div>
+      <h1 class="verdict" style="color: var(--standard);">スタンダードシート</h1>
+      <div class="reasonbox">
+        <div class="rv">すべての質問に「いいえ」と答えたあなたは、スタンダードシートと判定されました。</div>
+      </div>
+      <button class="ghost" id="again">もう一度診断する</button>
+    `;
+    document.getElementById("again").onclick = () => { idx = 0; renderIntro(); };
+  }
+
+  function celebrate() {
+    const chars = ["✨","🎉","👑","🪙","⭐"];
+    let n = 0;
+    const burst = setInterval(() => {
+      for (let k = 0; k < 5; k++) {
+        const s = document.createElement("div");
+        s.className = "sp";
+        s.textContent = chars[(n + k) % chars.length];
+        s.style.left = ((n * 13 + k * 19) % 100) + "vw";
+        s.style.fontSize = (16 + ((k * 7) % 20)) + "px";
+        s.style.animationDuration = (2.6 + ((k * 3) % 5) * 0.4) + "s";
+        fx.appendChild(s);
+        setTimeout(() => s.remove(), 5200);
+      }
+      if (++n > 8) clearInterval(burst);
+    }, 320);
+  }
+
+  renderIntro();
+})();
+</script>
+</body>
+</html>
